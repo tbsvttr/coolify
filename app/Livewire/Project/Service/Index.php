@@ -383,6 +383,13 @@ class Index extends Component
                 }
                 $this->persistPublicAccess();
                 StartDatabaseProxy::run($this->serviceDatabase);
+                // StartDatabaseProxy turns public access off again when the public port is already in use.
+                if (! $this->serviceDatabase->is_public) {
+                    $this->isPublic = false;
+                    $this->dispatch('error', 'Public port is already in use.');
+
+                    return;
+                }
                 $this->db_url_public = $this->serviceDatabase->getServiceDatabaseUrl();
                 $this->dispatch('success', 'Database is now publicly accessible.');
             } else {

@@ -120,6 +120,48 @@ test('a public database keeps its settings when saved with its public port', fun
         ->and((bool) $database->fresh()->is_public)->toBeTrue();
 });
 
+test('a database is not reported public when its public port is in use', function (string $component, string $createDatabase) {
+    fakeRemoteProcesses(['*up -d*' => Process::result(errorOutput: 'Bind for 0.0.0.0:25432 failed: port is already allocated', exitCode: 1)]);
+    $database = $createDatabase($this->environment->id, $this->destination);
+    $database->forceFill(['status' => 'running:healthy', 'public_port' => 25432])->save();
+    $database = $database->fresh();
+
+    Livewire::actingAs($this->user)->test($component, ['database' => $database])
+        ->set('isPublic', true)
+        ->call('instantSave')
+        ->assertDispatched('error', 'Public port is already in use.')
+        ->assertNotDispatched('success')
+        ->assertSet('isPublic', false)
+        ->set('description', 'saved after the port conflict')
+        ->call('submit');
+
+    expect((bool) $database->fresh()->is_public)->toBeFalse();
+})->with([
+    'postgresql' => [PostgresqlGeneral::class, 'create_standalone_postgresql'],
+    'mysql' => [MysqlGeneral::class, 'create_standalone_mysql'],
+    'mariadb' => [MariadbGeneral::class, 'create_standalone_mariadb'],
+    'mongodb' => [MongodbGeneral::class, 'create_standalone_mongodb'],
+    'redis' => [RedisGeneral::class, 'create_standalone_redis'],
+    'keydb' => [KeydbGeneral::class, 'create_standalone_keydb'],
+    'dragonfly' => [DragonflyGeneral::class, 'create_standalone_dragonfly'],
+    'clickhouse' => [ClickhouseGeneral::class, 'create_standalone_clickhouse'],
+]);
+
+test('a service database is not reported public when its public port is in use', function () {
+    fakeRemoteProcesses(['*up -d*' => Process::result(errorOutput: 'Bind for 0.0.0.0:25432 failed: port is already allocated', exitCode: 1)]);
+    $serviceDatabase = publicPortTestServiceDatabase($this, ['public_port' => 25432]);
+    $serviceDatabase->forceFill(['status' => 'running:healthy'])->save();
+
+    Livewire::actingAs($this->user)->test(ServiceIndex::class, ['serviceApplication' => $serviceDatabase->fresh(), 'embedded' => true])
+        ->set('isPublic', true)
+        ->call('instantSave')
+        ->assertDispatched('error', 'Public port is already in use.')
+        ->assertNotDispatched('success')
+        ->assertSet('isPublic', false);
+
+    expect((bool) $serviceDatabase->fresh()->is_public)->toBeFalse();
+});
+
 test('a service database cannot be saved as public without a public port', function () {
     $serviceDatabase = publicPortTestServiceDatabase($this);
 
