@@ -219,6 +219,8 @@ class ResourceOperations extends Component
                         'updated_at',
                     ])->fill([
                         'resource_id' => $new_resource->id,
+                        // A file in the source's folder gets its own copy in the clone's folder.
+                        'fs_path' => (string) str($storage->fs_path)->replaceStart($this->resource->workdir().'/', $new_resource->workdir().'/'),
                     ]);
                     $newStorage->save();
                 }

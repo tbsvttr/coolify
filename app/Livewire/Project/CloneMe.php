@@ -270,6 +270,8 @@ class CloneMe extends Component
                     'updated_at',
                 ])->fill([
                     'resource_id' => $newDatabase->id,
+                    // A file in the source's folder gets its own copy in the clone's folder.
+                    'fs_path' => (string) str($storage->fs_path)->replaceStart($database->workdir().'/', $newDatabase->workdir().'/'),
                 ]);
                 $newStorage->save();
             }

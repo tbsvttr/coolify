@@ -708,6 +708,8 @@ function clone_application(Application $source, $destination, array $overrides =
             'updated_at',
         ])->fill([
             'resource_id' => $newApplication->id,
+            // A file in the source's folder gets its own copy in the clone's folder.
+            'fs_path' => (string) str($storage->fs_path)->replaceStart($source->workdir().'/', $newApplication->workdir().'/'),
         ]);
         $newStorage->save();
     }
