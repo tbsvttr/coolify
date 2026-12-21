@@ -525,10 +525,11 @@ class ApplicationDeploymentJob implements ShouldBeEncrypted, ShouldQueue
             throw $e;
         }
 
-        // A conditional update, so a cancel that came after the check above is not overwritten.
+        // A conditional update, so a cancel that came after the check above, or a final status that was set while this
+        // job waited in the queue (app:init marks waiting deployments failed at a restart), is not overwritten.
         ApplicationDeploymentQueue::query()
             ->whereKey($this->application_deployment_queue->getKey())
-            ->where('status', '!=', ApplicationDeploymentStatus::CANCELLED_BY_USER->value)
+            ->whereIn('status', [ApplicationDeploymentStatus::QUEUED->value, ApplicationDeploymentStatus::IN_PROGRESS->value])
             ->update([
                 'status' => ApplicationDeploymentStatus::IN_PROGRESS->value,
                 'horizon_job_worker' => gethostname(),
@@ -537,6 +538,11 @@ class ApplicationDeploymentJob implements ShouldBeEncrypted, ShouldQueue
         if ($this->application_deployment_queue->status === ApplicationDeploymentStatus::CANCELLED_BY_USER->value) {
             $this->application_deployment_queue->addLogEntry('Deployment was cancelled before starting.');
             $this->handleCancelledDeployment();
+
+            return;
+        }
+        if ($this->application_deployment_queue->status !== ApplicationDeploymentStatus::IN_PROGRESS->value) {
+            $this->application_deployment_queue->addLogEntry("The deployment is already {$this->application_deployment_queue->status}, so it does not run.");
 
             return;
         }
