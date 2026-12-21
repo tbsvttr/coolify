@@ -176,6 +176,8 @@ class Service extends BaseModel
 
         $newConfigHash = $images.$domains.$images.$storages.$noindexDomains.json_encode($domainPortOverrides);
         $newConfigHash .= json_encode($this->environment_variables()->get('value')->makeVisible('value')->sort());
+        // An edited compose file (a port, a command, a literal environment value) is applied at the next start.
+        $newConfigHash .= $this->docker_compose_raw;
 
         return updateResourceConfigurationHash($this, $newConfigHash, $save);
     }
