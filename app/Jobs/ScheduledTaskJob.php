@@ -139,6 +139,13 @@ class ScheduledTaskJob implements ShouldBeEncrypted, ShouldQueue
             return;
         }
 
+        // A scheduled run of a task that was disabled after it was queued does not run. A manual run has no occurrence.
+        if ($this->occurrenceUuid && ! $this->task->enabled) {
+            app(ScheduledJobDeliveryService::class)->skip($this->occurrenceUuid, 'the task is disabled');
+
+            return;
+        }
+
         if ($this->occurrenceUuid && ! app(ScheduledJobDeliveryService::class)->claim($this->occurrenceUuid, $this->job?->uuid() ?? $this->occurrenceUuid)) {
             return;
         }
