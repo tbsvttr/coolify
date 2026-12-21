@@ -2653,6 +2653,12 @@ $siteAddress {
             instant_remote_process(['ls /'], $this, disableMultiplexing: true, maxAttempts: 1);
             SshMultiplexingHelper::learnHostKey($this, evenIfUnreachable: true);
             $this->refundValidationAttempt();
+            if ($this->unreachable_count > 0) {
+                // As after a successful scheduled check: the next failed check starts counting from zero again.
+                // Direct assignment, because unreachable_count is not mass-assignable.
+                $this->unreachable_count = 0;
+                $this->save();
+            }
             if ($this->settings->is_reachable === false) {
                 $this->settings->is_reachable = true;
                 $this->settings->save();
