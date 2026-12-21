@@ -2577,10 +2577,13 @@ $siteAddress {
      */
     public function markResourcesAsExited(): void
     {
-        foreach ($this->applications() as $application) {
+        // An application that uses this server as an additional server keeps the status of its main server:
+        // only its row for this server is marked.
+        foreach ($this->primaryApplications() as $application) {
             $application->status = 'exited';
             $application->save();
         }
+        DB::table('additional_destinations')->where('server_id', $this->id)->update(['status' => 'exited']);
         foreach ($this->databases() as $database) {
             $database->status = 'exited';
             $database->save();
