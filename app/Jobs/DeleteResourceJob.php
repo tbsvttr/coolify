@@ -75,9 +75,10 @@ class DeleteResourceJob implements ShouldBeEncrypted, ShouldQueue
             if ($this->resource instanceof Application) {
                 $this->cancelActiveDeployments($this->resource);
                 $stopErrors = StopApplication::make()->stopOnEachServer($this->resource, previewDeployments: true, dockerCleanup: $this->dockerCleanup);
-                // The cleanup below runs only on the main server, so only a stop error there blocks it.
+                // A stop error on the main server blocks the cleanup below; one on an additional server skips only that server.
                 $stopError = Arr::pull($stopErrors, $this->resource->destination->server->id);
                 $this->notifyAdditionalServerStopErrors($stopErrors);
+                $cleanupServers = $this->resource->maintenanceServers()->whereNotIn('id', array_keys($stopErrors));
             } else {
                 $stopError = $this->resource instanceof Service
                     ? StopService::run($this->resource, $this->deleteConnectedNetworks, $this->dockerCleanup)
@@ -94,15 +95,25 @@ class DeleteResourceJob implements ShouldBeEncrypted, ShouldQueue
                     $this->deleteConnectedNetworks,
                     $this->deleteConfigurations,
                 );
+            } elseif ($this->resource instanceof Application) {
+                // Each server that ran the application has its own folder (with the .env), volumes and network.
+                foreach ($cleanupServers as $server) {
+                    if ($this->deleteConfigurations) {
+                        $this->resource->deleteConfigurations($server);
+                    }
+                    if ($this->deleteVolumes) {
+                        $this->resource->deleteVolumes($server);
+                    }
+                    if ($this->deleteConnectedNetworks) {
+                        $this->resource->deleteConnectedNetworks($server);
+                    }
+                }
             } else {
                 if ($this->deleteConfigurations) {
                     $this->resource->deleteConfigurations();
                 }
                 if ($this->deleteVolumes) {
                     $this->resource->deleteVolumes();
-                }
-                if ($this->deleteConnectedNetworks && $this->resource->type() === 'application') {
-                    $this->resource->deleteConnectedNetworks();
                 }
             }
         } catch (\Throwable $e) {

@@ -522,6 +522,33 @@ test('deleting an application cleans up the main server and warns the team when 
     );
 });
 
+test('deleting an application removes its folder, volumes and network on each of its servers', function () {
+    $privateKey = PrivateKey::factory()->create(['team_id' => $this->team->id]);
+    foreach ([$this->mainServer, $this->extraServer] as $server) {
+        $server->update(['private_key_id' => $privateKey->id]);
+        $server->settings->update(['is_reachable' => true, 'is_usable' => true]);
+    }
+    $this->application->persistentStorages()->create(['name' => 'multi-server-data', 'mount_path' => '/data']);
+    $this->application->delete();
+    Server::flushIdentityMap();
+    $scripts = [];
+    fakeRemoteProcesses(['*' => function ($process) use (&$scripts) {
+        $scripts[] = remoteProcessScript($process);
+
+        return Process::result();
+    }]);
+
+    (new DeleteResourceJob($this->application))->handle();
+
+    foreach ([$this->mainServer, $this->extraServer] as $server) {
+        $sentToServer = collect($scripts)->filter(fn (string $script) => str_contains($script, "@'{$server->ip}'"))->implode("\n");
+        expect($sentToServer)
+            ->toContain('rm -rf '.escapeshellarg($this->application->workdir()))
+            ->toContain("docker volume rm -f 'multi-server-data'")
+            ->toContain("docker network rm {$this->application->uuid}");
+    }
+});
+
 test('file storages of an application belong to all of its servers', function () {
     $file = LocalFileVolume::create([
         'fs_path' => '/data/coolify/applications/'.$this->application->uuid.'/config.yml',
