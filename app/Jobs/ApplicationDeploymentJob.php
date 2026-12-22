@@ -1938,28 +1938,28 @@ class ApplicationDeploymentJob implements ShouldBeEncrypted, ShouldQueue
                 return true;
             }
             if ($this->has_remote_buildtime_secret_references()) {
+                // No return here: a restart starts its build only in decide_what_to_do() below.
                 $this->application_deployment_queue->addLogEntry('Remote build-time secrets are configured. Running the build to check for updated values.');
-
-                return false;
-            }
-            $configurationDiff = $this->application->pendingDeploymentConfigurationDiff();
-            if (! $configurationDiff->requiresBuild()) {
-                $sameCommit = $this->application->dockerfile ? '' : ' with the same Git Commit SHA';
-                $this->application_deployment_queue->addLogEntry("No build configuration changed & image found ({$this->production_image_name}){$sameCommit}. Build step skipped.");
-                $this->skip_build = true;
-                $this->generate_compose_file();
-
-                // Save runtime environment variables even when skipping build
-                $this->save_runtime_environment_variables();
-
-                $this->push_to_docker_registry();
-                $this->rolling_update();
-
-                return true;
-            } elseif ($configurationDiff->isLegacyFallback()) {
-                $this->application_deployment_queue->addLogEntry('The last deployment stored no configuration snapshot. Rebuilding image.');
             } else {
-                $this->application_deployment_queue->addLogEntry('Build configuration changed. Rebuilding image.');
+                $configurationDiff = $this->application->pendingDeploymentConfigurationDiff();
+                if (! $configurationDiff->requiresBuild()) {
+                    $sameCommit = $this->application->dockerfile ? '' : ' with the same Git Commit SHA';
+                    $this->application_deployment_queue->addLogEntry("No build configuration changed & image found ({$this->production_image_name}){$sameCommit}. Build step skipped.");
+                    $this->skip_build = true;
+                    $this->generate_compose_file();
+
+                    // Save runtime environment variables even when skipping build
+                    $this->save_runtime_environment_variables();
+
+                    $this->push_to_docker_registry();
+                    $this->rolling_update();
+
+                    return true;
+                } elseif ($configurationDiff->isLegacyFallback()) {
+                    $this->application_deployment_queue->addLogEntry('The last deployment stored no configuration snapshot. Rebuilding image.');
+                } else {
+                    $this->application_deployment_queue->addLogEntry('Build configuration changed. Rebuilding image.');
+                }
             }
         } else {
             if ($this->is_this_additional_server && $this->application->build_pack !== 'dockercompose') {
