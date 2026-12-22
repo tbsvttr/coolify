@@ -222,6 +222,33 @@ test('deleting an application starts the queued deployment of another applicatio
     expect($queued->fresh()->status)->toBe(ApplicationDeploymentStatus::IN_PROGRESS->value);
 });
 
+test('deleting an application starts the deployment on another server that waits for its build server slot', function () {
+    $this->buildServer->settings->update(['server_role' => 'build', 'is_build_server' => true, 'concurrent_builds' => 1, 'is_reachable' => true, 'is_usable' => true]);
+    $this->application->settings->update(['is_build_server_enabled' => true]);
+    $otherServer = Server::factory()->create(['team_id' => $this->team->id, 'private_key_id' => $this->server->private_key_id, 'ip' => '203.0.113.30']);
+    $otherServer->settings->update(['is_reachable' => true, 'is_usable' => true]);
+    $otherDestination = StandaloneDocker::query()->where('server_id', $otherServer->id)->firstOrFail();
+    $otherApplication = Application::factory()->create([
+        'environment_id' => $this->application->environment_id,
+        'destination_id' => $otherDestination->id,
+        'destination_type' => $otherDestination->getMorphClass(),
+    ]);
+    $otherApplication->settings->update(['is_build_server_enabled' => true]);
+    $queued = ApplicationDeploymentQueue::create([
+        'application_id' => $otherApplication->id,
+        'deployment_uuid' => 'delete-build-slot-uuid',
+        'server_id' => $otherServer->id,
+        'destination_id' => $otherDestination->id,
+        'status' => ApplicationDeploymentStatus::QUEUED->value,
+    ]);
+    Server::flushIdentityMap();
+
+    (new DeleteResourceJob($this->application))->handle();
+
+    expect($queued->fresh()->status)->toBe(ApplicationDeploymentStatus::IN_PROGRESS->value)
+        ->and($queued->fresh()->build_server_id)->toBe($this->buildServer->id);
+});
+
 test('deleting an application only from Coolify runs no remote commands', function () {
     (new DeleteResourceJob($this->application, deleteFromCoolifyOnly: true))->handle();
 

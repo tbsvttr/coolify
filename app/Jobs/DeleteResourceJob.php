@@ -306,7 +306,7 @@ class DeleteResourceJob implements ShouldBeEncrypted, ShouldQueue
         Server::whereTeamId($teamId)
             ->whereKey($activeDeployments->pluck('server_id')->filter()->unique())
             ->get()
-            ->each(fn (Server $server) => next_after_cancel($server));
+            ->each(fn (Server $server) => next_after_cancel($server, $application));
     }
 
     private function deleteApplicationPreview(): void
