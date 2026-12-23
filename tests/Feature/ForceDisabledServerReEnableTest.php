@@ -65,8 +65,7 @@ it('does not enable the archive of a transferred server', function () {
 
 it('never disables the localhost server in the unreachable cleanup', function () {
     $localhost = Server::factory()->create(['id' => 0, 'team_id' => $this->server->team_id, 'unreachable_count' => 50]);
-    $localhost->forceFill(['updated_at' => now()->subDays(8)])->saveQuietly();
-    NotificationThrottle::record($localhost, Unreachable::class);
+    $this->travelTo(now()->subDays(8), fn () => NotificationThrottle::record($localhost, Unreachable::class));
 
     $this->artisan('cleanup:unreachable-servers')->assertSuccessful();
 

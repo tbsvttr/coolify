@@ -35,9 +35,8 @@ it('cleans up unsubscribed server IP after 7 days via cleanup command', function
     $server = Server::factory()->create([
         'team_id' => $team->id,
         'unreachable_count' => 3,
-        'updated_at' => now()->subDays(8),
     ]);
-    NotificationThrottle::record($server, Unreachable::class);
+    $this->travelTo(now()->subDays(8), fn () => NotificationThrottle::record($server, Unreachable::class));
 
     $this->artisan('cleanup:unreachable-servers')->assertSuccessful();
 
@@ -50,9 +49,8 @@ it('does not clean up unsubscribed server IP within 7 day grace period', functio
     $server = Server::factory()->create([
         'team_id' => $team->id,
         'unreachable_count' => 3,
-        'updated_at' => now()->subDays(3),
     ]);
-    NotificationThrottle::record($server, Unreachable::class);
+    $this->travelTo(now()->subDays(3), fn () => NotificationThrottle::record($server, Unreachable::class));
 
     $originalIp = (string) $server->ip;
 
