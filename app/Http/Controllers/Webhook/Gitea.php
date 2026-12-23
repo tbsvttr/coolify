@@ -247,7 +247,8 @@ class Gitea extends Controller
                 $applications = $applications->where('git_branch', $base_branch)->get();
 
                 foreach ($applications as $application) {
-                    if (! $application->destination->server->isFunctional()) {
+                    // A close is not sent again, so its cleanup runs also while the server is down.
+                    if (! $application->destination->server->isFunctional() && $action !== 'closed') {
                         $return_payloads->push([
                             'application' => $application->name,
                             'status' => 'failed',
@@ -463,7 +464,8 @@ class Gitea extends Controller
                 }
                 TransferFinishChecklist::recordWebhook('application', $application->uuid);
                 $isFunctional = $application->destination->server->isFunctional();
-                if (! $isFunctional) {
+                // A close is not sent again, so its cleanup runs also while the server is down.
+                if (! $isFunctional && ! ($x_gitea_event === 'pull_request' && $action === 'closed')) {
                     $return_payloads->push([
                         'application' => $application->name,
                         'status' => 'failed',

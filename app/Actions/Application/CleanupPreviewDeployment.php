@@ -46,20 +46,14 @@ class CleanupPreviewDeployment
         }
 
         $server = $application->destination->server;
-
-        if (! $server->isFunctional()) {
-            return [
-                ...$result,
-                'status' => 'failed',
-                'message' => 'Server is not functional',
-            ];
-        }
+        // The close is not sent again: the database cleanup runs also while the server is down, the remote steps only when it is up.
+        $isFunctional = $server->isFunctional();
 
         // Step 1: Cancel all active deployments for this PR and kill helper containers
         $result['cancelled_deployments'] = $this->cancelActiveDeployments(
             $application,
             $pull_request_id,
-            $server
+            $isFunctional ? $server : null
         );
 
         if ($result['cancelled_deployments'] > 0) {
@@ -71,11 +65,13 @@ class CleanupPreviewDeployment
         }
 
         // Step 2: Stop and remove all running PR containers
-        $result['killed_containers'] = $this->stopRunningContainers(
-            $application,
-            $pull_request_id,
-            $server
-        );
+        if ($isFunctional) {
+            $result['killed_containers'] = $this->stopRunningContainers(
+                $application,
+                $pull_request_id,
+                $server
+            );
+        }
 
         // Step 3: Find or use provided preview, then dispatch cleanup job for thorough cleanup
         if (! $preview) {
@@ -120,7 +116,9 @@ class CleanupPreviewDeployment
                 $deployment->addLogEntry('Deployment cancelled: Pull request closed.', 'stderr');
 
                 // Try to kill helper container if it exists
-                $this->killHelperContainer($deployment->deployment_uuid, $server);
+                if ($server) {
+                    $this->killHelperContainer($deployment->deployment_uuid, $server);
+                }
             } catch (\Throwable $e) {
                 \Log::warning("Failed to cancel deployment {$deployment->id}: {$e->getMessage()}");
             }

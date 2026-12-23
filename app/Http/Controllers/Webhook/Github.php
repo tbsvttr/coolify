@@ -142,7 +142,8 @@ class Github extends Controller
                     }
                     TransferFinishChecklist::recordWebhook('application', $application->uuid);
                     $isFunctional = $application->destination->server->isFunctional();
-                    if (! $isFunctional) {
+                    // A close is not sent again, so its cleanup runs also while the server is down.
+                    if (! $isFunctional && ! ($x_github_event === 'pull_request' && $action === 'closed')) {
                         $return_payloads->push([
                             'application' => $application->name,
                             'status' => 'failed',
@@ -516,7 +517,8 @@ class Github extends Controller
             foreach ($applicationsByServer as $serverId => $serverApplications) {
                 foreach ($serverApplications as $application) {
                     $isFunctional = $application->destination->server->isFunctional();
-                    if (! $isFunctional) {
+                    // A close is not sent again, so its cleanup runs also while the server is down.
+                    if (! $isFunctional && ! ($x_github_event === 'pull_request' && $action === 'closed')) {
                         $return_payloads->push([
                             'status' => 'failed',
                             'message' => 'Server is not functional.',
