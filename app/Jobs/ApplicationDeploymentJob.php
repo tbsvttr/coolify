@@ -7736,7 +7736,10 @@ COPY ./nginx.conf /etc/nginx/conf.d/default.conf
         }
 
         try {
-            $this->application->markDeploymentConfigurationApplied($this->application_deployment_queue);
+            // The model of this job holds the settings the deployment used, so a change saved meanwhile stays pending.
+            // A preview deployment puts the Compose file of its pull request on that model, so it records the saved settings.
+            $snapshot = $this->pull_request_id === 0 ? $this->application->deploymentConfigurationSnapshot() : null;
+            $this->application->markDeploymentConfigurationApplied($this->application_deployment_queue, $snapshot);
         } catch (Exception $e) {
             \Log::warning('Failed to mark configuration as applied for deployment '.$this->deployment_uuid.': '.$e->getMessage());
         }
